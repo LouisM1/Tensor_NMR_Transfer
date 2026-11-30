@@ -1,0 +1,15 @@
+0	configs/tensor/08-JointShieldingEFG/08-JointNMR-scratch-N10.yaml	08-JointNMR-scratch-N10
+1	configs/tensor/08-JointShieldingEFG/08-JointNMR-scratch-N50.yaml	08-JointNMR-scratch-N50
+2	configs/tensor/08-JointShieldingEFG/08-JointNMR-scratch-N100.yaml	08-JointNMR-scratch-N100
+3	configs/tensor/08-JointShieldingEFG/08-JointNMR-scratch-N200.yaml	08-JointNMR-scratch-N200
+4	configs/tensor/08-JointShieldingEFG/08-JointNMR-scratch-N800.yaml	08-JointNMR-scratch-N800
+5	configs/tensor/08-JointShieldingEFG/08-JointNMR-elora-N10.yaml	08-JointNMR-elora-N10
+6	configs/tensor/08-JointShieldingEFG/08-JointNMR-elora-N50.yaml	08-JointNMR-elora-N50
+7	configs/tensor/08-JointShieldingEFG/08-JointNMR-elora-N100.yaml	08-JointNMR-elora-N100
+8	configs/tensor/08-JointShieldingEFG/08-JointNMR-elora-N200.yaml	08-JointNMR-elora-N200
+9	configs/tensor/08-JointShieldingEFG/08-JointNMR-elora-N800.yaml	08-JointNMR-elora-N800
+10	configs/tensor/08-JointShieldingEFG/08-JointNMR-full-N10.yaml	08-JointNMR-full-N10
+11	configs/tensor/08-JointShieldingEFG/08-JointNMR-full-N50.yaml	08-JointNMR-full-N50
+12	configs/tensor/08-JointShieldingEFG/08-JointNMR-full-N100.yaml	08-JointNMR-full-N100
+13	configs/tensor/08-JointShieldingEFG/08-JointNMR-full-N200.yaml	08-JointNMR-full-N200
+14	configs/tensor/08-JointShieldingEFG/08-JointNMR-full-N800.yaml	08-JointNMR-full-N800

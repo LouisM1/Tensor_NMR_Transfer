@@ -1,0 +1,75 @@
+{
+  "passed": true,
+  "experiment": "08-JointShieldingEFG",
+  "device": "cpu",
+  "torch": "2.6.0",
+  "versions": {
+    "graph-pes": "1.0.2",
+    "e3nn": "0.4.4",
+    "pytorch-lightning": "2.5.1"
+  },
+  "gpu": null,
+  "fingerprint": "1aa0eb0222166e292f48131c3b6902ef7b519098f9728a6c272fefb28de30c4d",
+  "configurations": 15,
+  "runs": [
+    {
+      "method": "scratch",
+      "n": 10,
+      "optimizer_steps": 2,
+      "export_matches_best": true,
+      "optimizer_state_reload": true,
+      "correct_freeze_mask_and_updates": true,
+      "selected_N_scaler_fit": true,
+      "joint_o3_equivariance_max_err": {
+        "ms_ppm": {
+          "proper_det_pos1": 2.5545342879240707e-05,
+          "improper_det_neg1": 2.5545342879240707e-05
+        },
+        "efg_au": {
+          "proper_det_pos1": 2.502239613254298e-08,
+          "improper_det_neg1": 2.502239613254298e-08
+        }
+      }
+    },
+    {
+      "method": "elora",
+      "n": 10,
+      "optimizer_steps": 2,
+      "export_matches_best": true,
+      "optimizer_state_reload": true,
+      "correct_freeze_mask_and_updates": true,
+      "selected_N_scaler_fit": true,
+      "joint_o3_equivariance_max_err": {
+        "ms_ppm": {
+          "proper_det_pos1": 2.7245516889706778e-05,
+          "improper_det_neg1": 2.7245516889706778e-05
+        },
+        "efg_au": {
+          "proper_det_pos1": 1.179743066292982e-07,
+          "improper_det_neg1": 1.179743066292982e-07
+        }
+      }
+    },
+    {
+      "method": "full",
+      "n": 10,
+      "optimizer_steps": 2,
+      "export_matches_best": true,
+      "optimizer_state_reload": true,
+      "correct_freeze_mask_and_updates": true,
+      "selected_N_scaler_fit": true,
+      "joint_o3_equivariance_max_err": {
+        "ms_ppm": {
+          "proper_det_pos1": 2.5220663218306072e-05,
+          "improper_det_neg1": 2.5220663218306072e-05
+        },
+        "efg_au": {
+          "proper_det_pos1": 1.0873747428950115e-07,
+          "improper_det_neg1": 1.0873747428950115e-07
+        }
+      }
+    }
+  ],
+  "lightning_resume_to_four_steps": true,
+  "held_out_test_predictions_used": false
+}

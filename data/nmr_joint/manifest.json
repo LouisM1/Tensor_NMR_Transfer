@@ -1,0 +1,66 @@
+{
+  "format": "extxyz",
+  "units": {
+    "ms": "ppm",
+    "efg": "au"
+  },
+  "symmetry": {
+    "ms": "S=(ms+ms.T)/2",
+    "efg": "traceless symmetric V"
+  },
+  "arrays": {
+    "Joint_NMR_Irreps": "(atoms, 11) [MS_0e (1, ppm), MS_2e (5, ppm), EFG_2e (5, au)] -> 1x0e + 2x2e"
+  },
+  "train_pool_normalisers": {
+    "si_iso_std": 8.789599019766634,
+    "o_iso_std": 19.19768992067052,
+    "si_aniso_rms": 18.027189481773213,
+    "o_aniso_rms": 27.842888412488165,
+    "si_efg_rms": 0.21194231629192664,
+    "o_efg_rms": 0.5529629391064295
+  },
+  "e3nn_version": "0.4.4",
+  "originals_unchanged": true,
+  "records": [
+    {
+      "source": "data/raw.xyz",
+      "output": "data/nmr_joint/raw.xyz",
+      "source_sha256": "0a2f1388a10cfb9996bb2fb55784a76fb608930e91f8dd28a34c357883d76492",
+      "output_sha256": "85a3ee783043a3cb6fded4cd9b720bdcb326c82936e88ff7b93ef263b4121a02",
+      "structures": 850,
+      "atoms": 122400,
+      "max_efg_asymm": 0.0,
+      "max_efg_trace": 1.0000000161269895e-08
+    },
+    {
+      "source": "data/train.xyz",
+      "output": "data/nmr_joint/train.xyz",
+      "source_sha256": "259151495362753f3a7f8d5eddc1b9643b8ebb4d1cb4a845c41155341450d67d",
+      "output_sha256": "55d883bb8e3f6887813d7bb8f93e4b18abb206d93947b1c5e99ea8a809268941",
+      "structures": 800,
+      "atoms": 115200,
+      "max_efg_asymm": 0.0,
+      "max_efg_trace": 1.0000000161269895e-08
+    },
+    {
+      "source": "data/valid.xyz",
+      "output": "data/nmr_joint/valid.xyz",
+      "source_sha256": "5610becf9e88f82b4f0f68a2d34f5e1316f14e18e6ad61b0ded7c64630e757b6",
+      "output_sha256": "1cd25c19ab913bc36c1880d01edb169a6d4b2809365f9288b624122dcfa7a1a5",
+      "structures": 50,
+      "atoms": 7200,
+      "max_efg_asymm": 0.0,
+      "max_efg_trace": 1.0000000161269895e-08
+    },
+    {
+      "source": "data/test.xyz",
+      "output": "data/nmr_joint/test.xyz",
+      "source_sha256": "5426a789be564d12fe921c73e79e7af92538588cc01ba5e929b6ca73ffa94890",
+      "output_sha256": "4b6212732dcd5b53c3405aaf5d6c1208a87287ab753549a3aa6086bff25c24e9",
+      "structures": 150,
+      "atoms": 21600,
+      "max_efg_asymm": 0.0,
+      "max_efg_trace": 1.0000000161269895e-08
+    }
+  ]
+}
