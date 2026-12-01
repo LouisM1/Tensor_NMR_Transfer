@@ -30,13 +30,22 @@ from nmr_helpers.experiment07 import sha
 from scripts.experiment08 import audit_export, check_files, manifest
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def _cartesian_basis():
+    ct = CartesianTensor("ij=ji")
+    rtp = ct.reduced_tensor_products(torch.zeros(3, 3, dtype=torch.float64))
+    return ct, rtp
+
+
 def reconstruct_joint(coefficients: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """(N, 11) [MS_0e, MS_2e x5, EFG_2e x5] -> (ms_3x3 [ppm], efg_3x3 [au])."""
     c = np.asarray(coefficients, dtype=np.float64)
     if c.ndim != 2 or c.shape[1] != 11:
         raise ValueError(f"Expected (N, 11) joint irreps, got {c.shape}")
-    ct = CartesianTensor("ij=ji")
-    rtp = ct.reduced_tensor_products(torch.zeros(3, 3, dtype=torch.float64))
+    ct, rtp = _cartesian_basis()
     ms = ct.to_cartesian(torch.from_numpy(c[:, :6]), rtp=rtp).numpy()
     zeros = np.zeros((len(c), 1), dtype=np.float64)
     efg = ct.to_cartesian(torch.from_numpy(np.concatenate([zeros, c[:, 6:11]], axis=1)), rtp=rtp).numpy()
@@ -115,6 +124,24 @@ def find_runs(allow_missing: bool = False, include_timed_out: bool = False) -> l
     return rows
 
 
+@lru_cache(maxsize=4)
+def _load_split_graphs(split: str, cutoff: float):
+    """Read extxyz, build neighbor-list AtomicGraphs, and verify target reconstruction ONCE per split."""
+    split_path = ROOT / f"data/nmr_joint/{split}.xyz"
+    data_sha = sha(split_path)
+    frames = read(split_path, ":")
+    graphs = [AtomicGraph.from_ase(a, cutoff=cutoff) for a in frames]
+    target_joint = np.concatenate([np.asarray(a.arrays["Joint_NMR_Irreps"], dtype=np.float64) for a in frames], axis=0)
+    ms = np.concatenate([np.asarray(a.arrays["ms"], dtype=np.float64).reshape(-1, 3, 3) for a in frames], axis=0)
+    sym_ms = 0.5 * (ms + ms.transpose(0, 2, 1))
+    efg = np.concatenate([np.asarray(a.arrays["efg"], dtype=np.float64).reshape(-1, 3, 3) for a in frames], axis=0)
+    z = np.concatenate([a.numbers for a in frames], axis=0)
+    rec_ms, rec_efg = reconstruct_joint(target_joint)
+    np.testing.assert_allclose(rec_ms, sym_ms, atol=1e-5, rtol=1e-6)
+    np.testing.assert_allclose(rec_efg, efg, atol=1e-5, rtol=1e-6)
+    return data_sha, graphs, sym_ms, efg, z
+
+
 @torch.no_grad()
 def predict_split(
     run_dir: Path,
@@ -139,29 +166,18 @@ def predict_split(
 
     model, _, _ = audit_export(run_dir)
     model = model.to(device).eval()
-    frames = read(split_path, ":")
-    preds, true_ms_list, true_efg_list, z_list = [], [], [], []
-    for atoms in frames:
-        graph = AtomicGraph.from_ase(atoms, cutoff=float(model.cutoff)).to(device)
-        pred = model(graph)["tensor"].detach().cpu().numpy()
-        assert pred.shape == (len(atoms), 11) and np.isfinite(pred).all()
-        target_joint = np.asarray(atoms.arrays["Joint_NMR_Irreps"], dtype=np.float64)
-        ms = np.asarray(atoms.arrays["ms"], dtype=np.float64).reshape(-1, 3, 3)
-        sym_ms = 0.5 * (ms + ms.transpose(0, 2, 1))
-        efg = np.asarray(atoms.arrays["efg"], dtype=np.float64).reshape(-1, 3, 3)
-        rec_ms, rec_efg = reconstruct_joint(target_joint)
-        np.testing.assert_allclose(rec_ms, sym_ms, atol=1e-5, rtol=1e-6)
-        np.testing.assert_allclose(rec_efg, efg, atol=1e-5, rtol=1e-6)
+    data_sha, graphs, sym_ms, efg, z = _load_split_graphs(split, float(model.cutoff))
+    preds = []
+    for graph in graphs:
+        pred = model(graph.to(device))["tensor"].detach().cpu().numpy()
+        assert pred.shape == (len(graph.Z), 11) and np.isfinite(pred).all()
         preds.append(pred)
-        true_ms_list.append(sym_ms)
-        true_efg_list.append(efg)
-        z_list.append(atoms.numbers)
 
     arrays = {
         "pred_coeffs": np.concatenate(preds, axis=0),
-        "true_ms": np.concatenate(true_ms_list, axis=0),
-        "true_efg": np.concatenate(true_efg_list, axis=0),
-        "Z": np.concatenate(z_list, axis=0),
+        "true_ms": sym_ms,
+        "true_efg": efg,
+        "Z": z,
     }
     cache_dir.mkdir(parents=True, exist_ok=True)
     np.savez(
