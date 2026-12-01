@@ -1,0 +1,94 @@
+{
+  "passed": true,
+  "experiment": "08-JointShieldingEFG",
+  "device": "cuda",
+  "torch": "2.6.0+cu124",
+  "versions": {
+    "graph-pes": "1.0.2",
+    "e3nn": "0.4.4",
+    "pytorch-lightning": "2.5.1"
+  },
+  "gpu": "NVIDIA L40S",
+  "fingerprint": "d3586d15767a56de93cc39895a0c4ec96bbea570282153eb93c83f418b5061d8",
+  "configurations": 15,
+  "runs": [
+    {
+      "method": "scratch",
+      "n": 10,
+      "optimizer_steps": 2,
+      "export_matches_best": true,
+      "optimizer_state_reload": true,
+      "correct_freeze_mask_and_updates": true,
+      "selected_N_scaler_fit": true,
+      "joint_o3_equivariance_max_err": {
+        "ms_ppm": {
+          "proper_det_pos1": 5.804323274105627e-05,
+          "improper_det_neg1": 5.804323274105627e-05
+        },
+        "efg_au": {
+          "proper_det_pos1": 1.9379156696464755e-08,
+          "improper_det_neg1": 1.9379156696464755e-08
+        }
+      }
+    },
+    {
+      "method": "elora",
+      "n": 10,
+      "optimizer_steps": 2,
+      "export_matches_best": true,
+      "optimizer_state_reload": true,
+      "correct_freeze_mask_and_updates": true,
+      "selected_N_scaler_fit": true,
+      "joint_o3_equivariance_max_err": {
+        "ms_ppm": {
+          "proper_det_pos1": 2.8919888450218423e-05,
+          "improper_det_neg1": 2.8919888450218423e-05
+        },
+        "efg_au": {
+          "proper_det_pos1": 1.675863314561793e-07,
+          "improper_det_neg1": 1.675863314561793e-07
+        }
+      }
+    },
+    {
+      "method": "full",
+      "n": 10,
+      "optimizer_steps": 2,
+      "export_matches_best": true,
+      "optimizer_state_reload": true,
+      "correct_freeze_mask_and_updates": true,
+      "selected_N_scaler_fit": true,
+      "joint_o3_equivariance_max_err": {
+        "ms_ppm": {
+          "proper_det_pos1": 3.1676613019726574e-05,
+          "improper_det_neg1": 3.1676613019726574e-05
+        },
+        "efg_au": {
+          "proper_det_pos1": 1.4428648586681248e-07,
+          "improper_det_neg1": 1.4428648586681248e-07
+        }
+      }
+    },
+    {
+      "method": "elora",
+      "n": 800,
+      "optimizer_steps": 2,
+      "export_matches_best": true,
+      "optimizer_state_reload": true,
+      "correct_freeze_mask_and_updates": true,
+      "selected_N_scaler_fit": true,
+      "joint_o3_equivariance_max_err": {
+        "ms_ppm": {
+          "proper_det_pos1": 3.322658523075006e-05,
+          "improper_det_neg1": 3.322658523075006e-05
+        },
+        "efg_au": {
+          "proper_det_pos1": 1.6408321512877827e-07,
+          "improper_det_neg1": 1.6408321512877827e-07
+        }
+      }
+    }
+  ],
+  "lightning_resume_to_four_steps": true,
+  "held_out_test_predictions_used": false
+}
