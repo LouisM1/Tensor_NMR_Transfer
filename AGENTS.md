@@ -49,10 +49,12 @@ This document defines the working rules, technical guardrails, and end-to-end re
    - Point transient caches (`XDG_CACHE_HOME`, `MPLCONFIGDIR`, `TORCH_EXTENSIONS_DIR`) to node-local `$TMPDIR` (cleaned up on exit); keep checkpoints, metrics, and W&B files on persistent `/data` storage.
    - Always log durable per-epoch CSV metrics locally alongside W&B so a network or W&B hiccup never loses training history.
    - If W&B runs offline, upload from a compute node (e.g. a dedicated sync job), never the login node.
-4. **Wall-time & checkpoint resumption:**
+4. **Accelerate GPU runs with OpenEquivariance whenever supported:**
+   - If a GPU training sweep can use **OpenEquivariance** (or cuEquivariance where supported by the stack), **use it by default** rather than falling back to slower pure-Python/unfused `e3nn` kernels — especially for multi-run sweeps and large `N` where 12h wall-time limits bite. Pair it with a smoke parity check (and, for `graph-pes`/`e3nn 0.4.4`, checkpoint conversion back to ordinary `e3nn` before CPU evaluation).
+5. **Wall-time & checkpoint resumption:**
    - Treat wall-time expiry as a clean pause, not a failure. Resume from `last.ckpt` using the repo's verified resume script — never re-initialise scalers or lose Adam moments/early-stopping counters.
    - Distinguish **incomplete/timed-out** runs clearly (e.g. move into `incomplete/` and exclude from headline plots until finished) from converged runs.
-5. **Cloud GPU portability (when scale exceeds ARC):**
+6. **Cloud GPU portability (when scale exceeds ARC):**
    - Keep training, validation, and evaluation scripts scheduler-agnostic: use relative project paths, explicit `--device`, self-contained manifests, and receipt verification so the exact same Python entrypoints run unchanged on cloud GPU instances.
 
 ### Stage C — Pull Results Back & Analyse Locally

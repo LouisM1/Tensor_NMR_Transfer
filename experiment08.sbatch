@@ -39,7 +39,8 @@ elif [[ "${1:-}" == --resume ]]; then
     srun "$PYTHON" scripts/experiment08.py resume "$2" ${3:+--max-epochs "$3"}
     srun "$PYTHON" scripts/experiment08.py complete "$2"
 elif [[ "${1:-}" == --evaluate ]]; then
-    srun "$PYTHON" scripts/evaluate_experiment08.py --device cuda
+    shift
+    srun "$PYTHON" scripts/evaluate_experiment08.py --device cuda "$@"
 else
     [[ $# -eq 1 ]] || { echo 'Array job requires a smoke-results.json receipt'; exit 2; }
     srun "$PYTHON" scripts/experiment08.py receipt "$1"

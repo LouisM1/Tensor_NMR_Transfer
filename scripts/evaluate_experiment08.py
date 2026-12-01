@@ -24,21 +24,35 @@ from nmr_helpers.experiment07 import sha
 from scripts.experiment08 import audit_export, check_files, manifest
 
 
-def find_completed_runs(allow_missing: bool = False) -> list[tuple[dict, Path]]:
+def find_completed_runs(allow_missing: bool = False, include_timed_out: bool = False) -> list[tuple[dict, Path, str]]:
     rows = []
     for row in manifest()["runs"]:
-        choices = [
+        candidates = [
             p
             for base in (ROOT / "graph-pes-results" / "08-JointShieldingEFG", ROOT / "graph-pes-results")
-            for p in base.glob(row["name"] + "-*")
-            if (p / "experiment08-complete.json").exists()
+            for p in sorted(base.glob(row["name"] + "-*"))
+            if p.is_dir()
         ]
-        if not choices and allow_missing:
-            print(f"SKIPPING {row['name']}: no completed run yet", flush=True)
+        completed = [p for p in candidates if (p / "experiment08-complete.json").exists()]
+        if len(completed) == 1:
+            rows.append((row, completed[0], "completed"))
             continue
-        if len(choices) != 1:
-            raise ValueError(f"{row['name']}: expected one completed run, found {choices}")
-        rows.append((row, choices[0]))
+        if include_timed_out and not completed:
+            partial = [
+                p
+                for p in candidates
+                if (p / "model.pt").exists()
+                and (p / "checkpoints/best.ckpt").exists()
+                and (p / "checkpoints/last.ckpt").exists()
+            ]
+            if len(partial) == 1:
+                print(f"INCLUDING TIMED-OUT RUN {partial[0].name} (no experiment08-complete.json)", flush=True)
+                rows.append((row, partial[0], "timed_out"))
+                continue
+        if allow_missing:
+            print(f"SKIPPING {row['name']}: no usable run yet (found {candidates})", flush=True)
+            continue
+        raise ValueError(f"{row['name']}: expected one completed run, found completed={completed}, all={candidates}")
     return rows
 
 
@@ -160,15 +174,19 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "experiments/08-JointShieldingEFG-data")
     parser.add_argument("--splits", nargs="+", default=["valid", "test"], choices=["valid", "test"])
     parser.add_argument("--allow-missing", action="store_true")
+    parser.add_argument("--include-timed-out", action="store_true")
     args = parser.parse_args()
 
     check_files()
-    runs = find_completed_runs(allow_missing=args.allow_missing)
+    runs = find_completed_runs(allow_missing=args.allow_missing, include_timed_out=args.include_timed_out)
     args.output.mkdir(parents=True, exist_ok=True)
     cache_dir = args.output / "predictions"
 
     all_rows = []
-    for row, run_dir in runs:
+    for row, run_dir, run_status in runs:
+        _, best, last = audit_export(run_dir)
+        best_epoch = int(best["epoch"]) + 1
+        final_epoch = int(last["epoch"]) + 1
         for split in args.splits:
             arrays = predict_split(run_dir, row["method"], row["n"], split, args.device, cache_dir)
             for rec in score_joint(arrays):
@@ -179,10 +197,13 @@ def main() -> None:
                         "n": row["n"],
                         "split": split,
                         "run_name": run_dir.name,
+                        "status": run_status,
+                        "best_epoch": best_epoch,
+                        "final_epoch": final_epoch,
                         **rec,
                     }
                 )
-            print(f"Evaluated {run_dir.name} ({split})", flush=True)
+            print(f"Evaluated {run_dir.name} ({split}, status={run_status}, best={best_epoch}/{final_epoch})", flush=True)
 
     df = pd.DataFrame(all_rows)
     df.to_csv(args.output / "metrics.csv", index=False)
