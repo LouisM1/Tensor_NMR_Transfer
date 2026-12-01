@@ -1,8 +1,15 @@
-"""Evaluate completed Experiment 08 (Joint Shielding + EFG) runs on valid and held-out test sets."""
+"""Evaluate completed (or timed-out) Experiment 08 Joint Shielding + EFG runs.
+
+Runs neural-network inference on GPU/CPU to produce SHA-256-stamped .npz prediction caches
+(requiring only torch/numpy/ase/graph-pes/e3nn — no pandas required), then scores MS and EFG
+physical NMR parameters via Soprano 0.11.4 into metrics.csv. If Soprano is unavailable in
+the GPU environment, the .npz caches are still written so `--score-from-cache` can finish
+locally in seconds.
+"""
 from __future__ import annotations
 
 import argparse
-import json
+import csv
 import os
 from pathlib import Path
 import sys
@@ -13,18 +20,70 @@ os.chdir(ROOT)
 
 import nmr_helpers  # noqa: F401
 import numpy as np
-import pandas as pd
 import torch
+from ase import Atoms
 from ase.io import read
+from e3nn.io import CartesianTensor
 from graph_pes.atomic_graph import AtomicGraph
 
-from analysis_helpers.efg_parameters import extract_efg_soprano, reconstruct_joint
-from analysis_helpers.nmr_parameters import extract_soprano
 from nmr_helpers.experiment07 import sha
 from scripts.experiment08 import audit_export, check_files, manifest
 
 
-def find_completed_runs(allow_missing: bool = False, include_timed_out: bool = False) -> list[tuple[dict, Path, str]]:
+def reconstruct_joint(coefficients: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(N, 11) [MS_0e, MS_2e x5, EFG_2e x5] -> (ms_3x3 [ppm], efg_3x3 [au])."""
+    c = np.asarray(coefficients, dtype=np.float64)
+    if c.ndim != 2 or c.shape[1] != 11:
+        raise ValueError(f"Expected (N, 11) joint irreps, got {c.shape}")
+    ct = CartesianTensor("ij=ji")
+    rtp = ct.reduced_tensor_products(torch.zeros(3, 3, dtype=torch.float64))
+    ms = ct.to_cartesian(torch.from_numpy(c[:, :6]), rtp=rtp).numpy()
+    zeros = np.zeros((len(c), 1), dtype=np.float64)
+    efg = ct.to_cartesian(torch.from_numpy(np.concatenate([zeros, c[:, 6:11]], axis=1)), rtp=rtp).numpy()
+    return ms, efg
+
+
+def extract_ms_soprano(ms_tensors: np.ndarray, atomic_numbers: np.ndarray) -> dict[str, np.ndarray]:
+    from soprano.properties.nmr import MSAnisotropy, MSAsymmetry, MSIsotropy, MSSkew
+
+    t = np.asarray(ms_tensors, dtype=np.float64).reshape(-1, 3, 3)
+    t = 0.5 * (t + np.swapaxes(t, -1, -2))
+    z = np.asarray(atomic_numbers, dtype=np.int64)
+    atoms = Atoms(numbers=z)
+    atoms.set_array("ms", t.reshape(len(z), 9))
+    iso = np.asarray(MSIsotropy.get(atoms), dtype=np.float64)
+    aniso = np.asarray(MSAnisotropy.get(atoms), dtype=np.float64)
+    eta = np.asarray(MSAsymmetry.get(atoms), dtype=np.float64)
+    skew = np.asarray(MSSkew.get(atoms), dtype=np.float64)
+    return {
+        "isotropy": iso,
+        "anisotropy": aniso,
+        "abs_anisotropy": np.abs(aniso),
+        "asymmetry": eta,
+        "skew": skew,
+    }
+
+
+def extract_efg_soprano(efg_tensors: np.ndarray, atomic_numbers: np.ndarray) -> dict[str, np.ndarray]:
+    from soprano.properties.nmr import EFGAsymmetry, EFGQuadrupolarConstant, EFGVzz
+
+    t = np.asarray(efg_tensors, dtype=np.float64).reshape(-1, 3, 3)
+    z = np.asarray(atomic_numbers, dtype=np.int64)
+    atoms = Atoms(numbers=z)
+    atoms.set_array("efg", t.reshape(len(z), 9))
+    cq_mhz = np.asarray(EFGQuadrupolarConstant.get(atoms), dtype=np.float64) / 1e6
+    eta_q = np.asarray(EFGAsymmetry.get(atoms), dtype=np.float64)
+    vzz_au = np.asarray(EFGVzz.get(atoms), dtype=np.float64)
+    return {
+        "cq_mhz": cq_mhz,
+        "abs_cq_mhz": np.abs(cq_mhz),
+        "eta_q": eta_q,
+        "vzz_au": vzz_au,
+        "abs_vzz_au": np.abs(vzz_au),
+    }
+
+
+def find_runs(allow_missing: bool = False, include_timed_out: bool = False) -> list[tuple[dict, Path, str]]:
     rows = []
     for row in manifest()["runs"]:
         candidates = [
@@ -64,6 +123,9 @@ def predict_split(
     split: str,
     device: str,
     cache_dir: Path,
+    run_status: str,
+    best_epoch: int,
+    final_epoch: int,
 ) -> dict[str, np.ndarray]:
     split_path = ROOT / f"data/nmr_joint/{split}.xyz"
     data_sha = sha(split_path)
@@ -111,6 +173,9 @@ def predict_split(
         n=np.array(n, dtype=np.int64),
         split=np.array(split),
         device=np.array(device),
+        status=np.array(run_status),
+        best_epoch=np.array(best_epoch, dtype=np.int64),
+        final_epoch=np.array(final_epoch, dtype=np.int64),
     )
     return arrays
 
@@ -118,8 +183,8 @@ def predict_split(
 def score_joint(arrays: dict[str, np.ndarray]) -> list[dict]:
     pred_ms, pred_efg = reconstruct_joint(arrays["pred_coeffs"])
     z = arrays["Z"]
-    ref_ms = extract_soprano(arrays["true_ms"], z)
-    got_ms = extract_soprano(pred_ms, z)
+    ref_ms = extract_ms_soprano(arrays["true_ms"], z)
+    got_ms = extract_ms_soprano(pred_ms, z)
     ref_efg = extract_efg_soprano(arrays["true_efg"], z)
     got_efg = extract_efg_soprano(pred_efg, z)
 
@@ -131,10 +196,9 @@ def score_joint(arrays: dict[str, np.ndarray]) -> list[dict]:
             ("abs_anisotropy", "ppm"),
             ("anisotropy", "ppm"),
             ("asymmetry", "dimensionless"),
+            ("skew", "dimensionless"),
         ):
-            ref_vals = np.abs(ref_ms["anisotropy"]) if q == "abs_anisotropy" else ref_ms[q]
-            got_vals = np.abs(got_ms["anisotropy"]) if q == "abs_anisotropy" else got_ms[q]
-            err = got_vals[mask] - ref_vals[mask]
+            err = got_ms[q][mask] - ref_ms[q][mask]
             records.append(
                 {
                     "tensor": "ms",
@@ -168,6 +232,45 @@ def score_joint(arrays: dict[str, np.ndarray]) -> list[dict]:
     return records
 
 
+def write_metrics_csv(rows: list[dict], out_csv: Path) -> None:
+    if not rows:
+        return
+    with out_csv.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"Saved {len(rows)} metric rows -> {out_csv}", flush=True)
+
+
+def score_from_cache(output_dir: Path) -> None:
+    cache_dir = output_dir / "predictions"
+    files = sorted(cache_dir.glob("*.npz"))
+    if not files:
+        raise FileNotFoundError(f"No .npz prediction caches found in {cache_dir}")
+    all_rows = []
+    for npz_path in files:
+        d = np.load(npz_path, allow_pickle=False)
+        arrays = {k: d[k] for k in ("pred_coeffs", "true_ms", "true_efg", "Z")}
+        split = str(d["split"])
+        run_name = npz_path.stem[: -(len(split) + 1)]
+        for rec in score_joint(arrays):
+            all_rows.append(
+                {
+                    "backbone": "in-house",
+                    "method": str(d["method"]),
+                    "n": int(d["n"]),
+                    "split": split,
+                    "run_name": run_name,
+                    "status": str(d["status"]) if "status" in d else "unknown",
+                    "best_epoch": int(d["best_epoch"]) if "best_epoch" in d else -1,
+                    "final_epoch": int(d["final_epoch"]) if "final_epoch" in d else -1,
+                    **rec,
+                }
+            )
+        print(f"Scored cache {npz_path.name}", flush=True)
+    write_metrics_csv(all_rows, output_dir / "metrics.csv")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
@@ -175,12 +278,25 @@ def main() -> None:
     parser.add_argument("--splits", nargs="+", default=["valid", "test"], choices=["valid", "test"])
     parser.add_argument("--allow-missing", action="store_true")
     parser.add_argument("--include-timed-out", action="store_true")
+    parser.add_argument("--score-from-cache", action="store_true")
     args = parser.parse_args()
 
+    if args.score_from_cache:
+        score_from_cache(args.output)
+        return
+
     check_files()
-    runs = find_completed_runs(allow_missing=args.allow_missing, include_timed_out=args.include_timed_out)
+    runs = find_runs(allow_missing=args.allow_missing, include_timed_out=args.include_timed_out)
     args.output.mkdir(parents=True, exist_ok=True)
     cache_dir = args.output / "predictions"
+
+    try:
+        import soprano  # noqa: F401
+
+        has_soprano = True
+    except ImportError:
+        has_soprano = False
+        print("NOTE: soprano not installed in this env; writing .npz prediction caches only.", flush=True)
 
     all_rows = []
     for row, run_dir, run_status in runs:
@@ -188,26 +304,30 @@ def main() -> None:
         best_epoch = int(best["epoch"]) + 1
         final_epoch = int(last["epoch"]) + 1
         for split in args.splits:
-            arrays = predict_split(run_dir, row["method"], row["n"], split, args.device, cache_dir)
-            for rec in score_joint(arrays):
-                all_rows.append(
-                    {
-                        "backbone": "in-house",
-                        "method": row["method"],
-                        "n": row["n"],
-                        "split": split,
-                        "run_name": run_dir.name,
-                        "status": run_status,
-                        "best_epoch": best_epoch,
-                        "final_epoch": final_epoch,
-                        **rec,
-                    }
-                )
+            arrays = predict_split(
+                run_dir, row["method"], row["n"], split, args.device, cache_dir, run_status, best_epoch, final_epoch
+            )
+            if has_soprano:
+                for rec in score_joint(arrays):
+                    all_rows.append(
+                        {
+                            "backbone": "in-house",
+                            "method": row["method"],
+                            "n": row["n"],
+                            "split": split,
+                            "run_name": run_dir.name,
+                            "status": run_status,
+                            "best_epoch": best_epoch,
+                            "final_epoch": final_epoch,
+                            **rec,
+                        }
+                    )
             print(f"Evaluated {run_dir.name} ({split}, status={run_status}, best={best_epoch}/{final_epoch})", flush=True)
 
-    df = pd.DataFrame(all_rows)
-    df.to_csv(args.output / "metrics.csv", index=False)
-    print(f"Saved {len(df)} metric rows -> {args.output / 'metrics.csv'}", flush=True)
+    if has_soprano:
+        write_metrics_csv(all_rows, args.output / "metrics.csv")
+    else:
+        print(f"All .npz caches saved in {cache_dir}. Run locally with --score-from-cache to generate metrics.csv.", flush=True)
 
 
 if __name__ == "__main__":
